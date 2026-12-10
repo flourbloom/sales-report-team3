@@ -2,7 +2,7 @@
 target/
 
 # Generated sales CSV data
-# data/
+data/
 
 # IDE files
 .idea/
