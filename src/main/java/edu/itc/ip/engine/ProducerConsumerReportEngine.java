@@ -9,6 +9,7 @@ import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.TreeMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.atomic.AtomicReference;
@@ -40,7 +41,7 @@ public final class ProducerConsumerReportEngine implements ReportEngine {
         }
         this.producers = producers;
         this.consumers = consumers;
-        this.bufferFactory = bufferFactory;
+        this.bufferFactory = Objects.requireNonNull(bufferFactory, "bufferFactory");
     }
 
     @Override
@@ -48,10 +49,11 @@ public final class ProducerConsumerReportEngine implements ReportEngine {
         ConcurrentLinkedQueue<Path> queue = new ConcurrentLinkedQueue<>(MonthFiles.files(month, dataDir));
         BlockingBuffer<FileResult> buffer = bufferFactory.get();
         AtomicReference<Throwable> failure = new AtomicReference<>();
+        Thread caller = Thread.currentThread();
 
-        List<Thread> producerThreads = startProducers(queue, buffer, failure);
+        List<Thread> producerThreads = startProducers(queue, buffer, failure, caller);
         List<ConsumerState> consumerStates = new ArrayList<>(consumers);
-        List<Thread> consumerThreads = startConsumers(buffer, consumerStates, failure);
+        List<Thread> consumerThreads = startConsumers(buffer, consumerStates, failure, caller);
 
         try {
             joinAll(producerThreads);
@@ -60,6 +62,11 @@ public final class ProducerConsumerReportEngine implements ReportEngine {
             }
             joinAll(consumerThreads);
         } catch (InterruptedException e) {
+            interruptAll(producerThreads);
+            interruptAll(consumerThreads);
+            if (failure.get() != null) {
+                throw new IllegalStateException(failure.get());
+            }
             Thread.currentThread().interrupt();
             throw new IllegalStateException(e);
         }
@@ -73,10 +80,11 @@ public final class ProducerConsumerReportEngine implements ReportEngine {
     private List<Thread> startProducers(
             ConcurrentLinkedQueue<Path> queue,
             BlockingBuffer<FileResult> buffer,
-            AtomicReference<Throwable> failure) {
+            AtomicReference<Throwable> failure,
+            Thread caller) {
         List<Thread> threads = new ArrayList<>(producers);
         for (int p = 0; p < producers; p++) {
-            threads.add(Thread.ofPlatform().start(() -> runProducer(queue, buffer, failure)));
+            threads.add(Thread.ofPlatform().start(() -> runProducer(queue, buffer, failure, caller)));
         }
         return threads;
     }
@@ -84,7 +92,8 @@ public final class ProducerConsumerReportEngine implements ReportEngine {
     private void runProducer(
             ConcurrentLinkedQueue<Path> queue,
             BlockingBuffer<FileResult> buffer,
-            AtomicReference<Throwable> failure) {
+            AtomicReference<Throwable> failure,
+            Thread caller) {
         try {
             for (Path file = queue.poll(); file != null; file = queue.poll()) {
                 buffer.put(readFile(file));
@@ -92,19 +101,22 @@ public final class ProducerConsumerReportEngine implements ReportEngine {
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         } catch (Throwable t) {
-            failure.compareAndSet(null, t);
+            if (failure.compareAndSet(null, t)) {
+                caller.interrupt();
+            }
         }
     }
 
     private List<Thread> startConsumers(
             BlockingBuffer<FileResult> buffer,
             List<ConsumerState> states,
-            AtomicReference<Throwable> failure) {
+            AtomicReference<Throwable> failure,
+            Thread caller) {
         List<Thread> threads = new ArrayList<>(consumers);
         for (int c = 0; c < consumers; c++) {
             ConsumerState state = new ConsumerState();
             states.add(state);
-            threads.add(Thread.ofPlatform().start(() -> runConsumer(buffer, state, failure)));
+            threads.add(Thread.ofPlatform().start(() -> runConsumer(buffer, state, failure, caller)));
         }
         return threads;
     }
@@ -112,7 +124,8 @@ public final class ProducerConsumerReportEngine implements ReportEngine {
     private void runConsumer(
             BlockingBuffer<FileResult> buffer,
             ConsumerState state,
-            AtomicReference<Throwable> failure) {
+            AtomicReference<Throwable> failure,
+            Thread caller) {
         try {
             for (FileResult result = buffer.take(); result != POISON; result = buffer.take()) {
                 state.branches
@@ -123,7 +136,9 @@ public final class ProducerConsumerReportEngine implements ReportEngine {
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         } catch (Throwable t) {
-            failure.compareAndSet(null, t);
+            if (failure.compareAndSet(null, t)) {
+                caller.interrupt();
+            }
         }
     }
 
@@ -157,6 +172,12 @@ public final class ProducerConsumerReportEngine implements ReportEngine {
     private static void joinAll(List<Thread> threads) throws InterruptedException {
         for (Thread t : threads) {
             t.join();
+        }
+    }
+
+    private static void interruptAll(List<Thread> threads) {
+        for (Thread t : threads) {
+            t.interrupt();
         }
     }
 
