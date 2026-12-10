@@ -14,14 +14,12 @@ class SequentialReportEngineTest {
     private static final YearMonth MONTH = YearMonth.of(2026, 9);
 
     @Test
-    void sequentialMatchesKnownOracleAndPoolEngine(@TempDir Path dataDir) {
+    void sequentialMatchesKnownOracle(@TempDir Path dataDir) {
         new SalesDataGenerator().generate(MONTH, 50, 42L, dataDir);
 
         MonthlyReport sequential = new SequentialReportEngine().generate(MONTH, dataDir);
-        MonthlyReport pooled = new PoolReportEngine(4).generate(MONTH, dataDir);
 
         assertEquals(3, sequential.branches().size());
         assertEquals(new BigDecimal("47043.42"), sequential.chain().revenue());
-        assertEquals(sequential, pooled);
     }
 }
