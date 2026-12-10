@@ -1,10 +1,10 @@
-package edu.itc.ip;
+package edu.itc.ip.engine;
 
+import edu.itc.ip.RunningTotals;
+import edu.itc.ip.model.SaleTransaction;
 import java.math.BigDecimal;
 import java.util.HashMap;
 import java.util.Map;
-
-import edu.itc.ip.model.SaleTransaction;
 
 /** Fix 1: every access to the three fields holds the lock of "this". */
 public final class SynchronizedRunningTotals implements RunningTotals {
@@ -16,7 +16,7 @@ public final class SynchronizedRunningTotals implements RunningTotals {
     @Override
     public void add(SaleTransaction t) {
         BigDecimal r = t.revenue(); // no shared data: outside
-        synchronized (this) { // one thread at a time
+        synchronized (this) {
             rows++;
             revenue = revenue.add(r);
             byCategory.merge(t.category(), r, BigDecimal::add);
@@ -27,7 +27,6 @@ public final class SynchronizedRunningTotals implements RunningTotals {
     public synchronized long rows() {
         return rows;
     }
-    // revenue() and revenueByCategory(): also synchronized
 
     @Override
     public synchronized BigDecimal revenue() {
@@ -36,6 +35,6 @@ public final class SynchronizedRunningTotals implements RunningTotals {
 
     @Override
     public synchronized Map<String, BigDecimal> revenueByCategory() {
-        return new HashMap<>(byCategory);
+        return Map.copyOf(byCategory);
     }
 }
