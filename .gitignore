@@ -2,7 +2,7 @@
 target/
 
 # Generated sales CSV data
-data/
+# data/
 
 # IDE files
 .idea/
@@ -12,3 +12,10 @@ data/
 # Operating system files
 .DS_Store
 Thumbs.db
+
+# Local agent scratch / issue tracker files
+.scratch/
+
+
+AGENTS.md
+/docs
