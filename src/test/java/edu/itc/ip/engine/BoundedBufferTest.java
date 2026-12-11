@@ -1,12 +1,16 @@
 package edu.itc.ip.engine;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.atomic.AtomicLong;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.RepeatedTest;
 
 class BoundedBufferTest {
@@ -26,14 +30,16 @@ class BoundedBufferTest {
     }
 
     private void verifyEveryItemArrivesOnce(BlockingBuffer<Long> buffer) {
-        AtomicLong received = new AtomicLong();
+        Set<Long> received = ConcurrentHashMap.newKeySet();
+        AtomicBoolean duplicate = new AtomicBoolean();
         assertTimeoutPreemptively(Duration.ofSeconds(20), () -> {
             List<Thread> producers = new ArrayList<>();
             for (int p = 0; p < PRODUCERS; p++) {
+                int producer = p;
                 producers.add(Thread.ofPlatform().start(() -> {
                     try {
                         for (long i = 1; i <= ITEMS; i++) {
-                            buffer.put(i);
+                            buffer.put((long) producer * ITEMS + i);
                         }
                     } catch (InterruptedException e) {
                         Thread.currentThread().interrupt();
@@ -45,7 +51,9 @@ class BoundedBufferTest {
                 consumers.add(Thread.ofPlatform().start(() -> {
                     try {
                         for (Long x = buffer.take(); x != POISON; x = buffer.take()) {
-                            received.addAndGet(x);
+                            if (!received.add(x)) {
+                                duplicate.set(true);
+                            }
                         }
                     } catch (InterruptedException e) {
                         Thread.currentThread().interrupt();
@@ -62,7 +70,10 @@ class BoundedBufferTest {
                 t.join();
             }
         });
-        long perProducer = (long) ITEMS * (ITEMS + 1) / 2;
-        assertEquals(PRODUCERS * perProducer, received.get());
+        assertFalse(duplicate.get(), "an item was delivered more than once");
+        assertEquals(PRODUCERS * ITEMS, received.size());
+        for (long item = 1; item <= (long) PRODUCERS * ITEMS; item++) {
+            assertTrue(received.contains(item), "missing item " + item);
+        }
     }
 }

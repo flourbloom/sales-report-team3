@@ -10,8 +10,6 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
 import edu.itc.ip.RunningTotals;
-import edu.itc.ip.SynchronizedRunningTotals;
-import edu.itc.ip.engine.SynchronizedRunningTotals;
 import edu.itc.ip.UnsafeRunningTotals;
 import edu.itc.ip.ingest.CsvTransactionParser;
 import edu.itc.ip.ingest.InvalidRowException;
