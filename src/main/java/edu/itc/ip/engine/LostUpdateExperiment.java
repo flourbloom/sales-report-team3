@@ -11,6 +11,7 @@ import java.util.concurrent.TimeUnit;
 
 import edu.itc.ip.RunningTotals;
 import edu.itc.ip.SynchronizedRunningTotals;
+import edu.itc.ip.engine.SynchronizedRunningTotals;
 import edu.itc.ip.UnsafeRunningTotals;
 import edu.itc.ip.ingest.CsvTransactionParser;
 import edu.itc.ip.ingest.InvalidRowException;
@@ -18,10 +19,10 @@ import edu.itc.ip.ingest.SalesDataGenerator;
 import edu.itc.ip.model.SaleTransaction;
 
 /**
- * Runs one RunningTotals implementation many times from many threads
- * and counts the runs whose totals differ from the one-thread baseline.
+ * - Runs one RunningTotals implementation many times from many threads
+ * - and counts the runs whose totals differ from the one-thread baseline.
  *
- * Usage: LostUpdateExperiment unsafe|sync|atomic runs threads rowsPerFile
+ * - Usage: LostUpdateExperiment unsafe|sync|atomic runs threads rowsPerFile
  */
 public final class LostUpdateExperiment {
     static final YearMonth MONTH = YearMonth.of(2026, 9);
