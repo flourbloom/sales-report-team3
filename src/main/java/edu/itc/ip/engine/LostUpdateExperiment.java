@@ -10,6 +10,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
 import edu.itc.ip.RunningTotals;
+import edu.itc.ip.SynchronizedRunningTotals;
 import edu.itc.ip.UnsafeRunningTotals;
 import edu.itc.ip.ingest.CsvTransactionParser;
 import edu.itc.ip.ingest.InvalidRowException;
@@ -68,8 +69,12 @@ public final class LostUpdateExperiment {
         if (impl.equals("unsafe")) {
             return new UnsafeRunningTotals();
         }
-        // Task 2: add "sync"   -> new SynchronizedRunningTotals()
-        // Task 3: add "atomic" -> new AtomicRunningTotals()
+        if (impl.equals("atomic")) {
+            return new AtomicRunningTotals();
+        }
+        if (impl.equals("sync")) {
+            return new SynchronizedRunningTotals();
+        }
         throw new IllegalArgumentException("unknown: " + impl);
     }
 
