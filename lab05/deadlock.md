@@ -25,12 +25,24 @@ After saving the dump, stop the demonstration with Ctrl+C in the first window.
 
 ## Thread-dump analysis
 
-Complete this section using the actual `deadlock-dump.txt` captured on your machine.
+Excerpt from `lab05/deadlock-dump.txt`:
 
-| Thread | Lock currently held | Lock being waited for | Source operation |
-|---|---|---|---|
-| `deadlock-PNH-then-REP` | PNH ledger monitor | REP ledger monitor | `unsafeTransferForDemo`, nested `synchronized (destination)` |
-| `deadlock-REP-then-PNH` | REP ledger monitor | PNH ledger monitor | `unsafeTransferForDemo`, nested `synchronized (destination)` |
+```text
+Found one Java-level deadlock:
+=============================
+"deadlock-PNH-then-REP":
+  waiting to lock monitor 0x00000173f9256d90 (object 0x0000000715549440, a edu.itc.ip.engine.BranchLedger),
+  which is held by "deadlock-REP-then-PNH"
+
+"deadlock-REP-then-PNH":
+  waiting to lock monitor 0x00000173f9256e60 (object 0x00000007156224f0, a edu.itc.ip.engine.BranchLedger),
+  which is held by "deadlock-PNH-then-REP"
+```
+
+| Thread | State | Lock currently held | Lock being waited for | Source line |
+|---|---|---|---|---|
+| `deadlock-PNH-then-REP` | `BLOCKED` (waiting for monitor entry) | `<0x00000007156224f0>` (REP `BranchLedger`) | `<0x0000000715549440>` (PNH `BranchLedger`) | `RevenueCorrections.unsafeTransferForDemo` (`RevenueCorrections.java:80`) |
+| `deadlock-REP-then-PNH` | `BLOCKED` (waiting for monitor entry) | `<0x0000000715549440>` (PNH `BranchLedger`) | `<0x00000007156224f0>` (REP `BranchLedger`) | `RevenueCorrections.unsafeTransferForDemo` (`RevenueCorrections.java:80`) |
 
 The two threads form a circular wait: each owns the monitor the other needs. Neither can proceed, so neither can release its first monitor.
 

@@ -17,9 +17,11 @@ public final class EngineTiming {
         System.out.println("month=" + month + " processors="
                 + Runtime.getRuntime().availableProcessors());
         System.out.println("engine                 median ms   measured runs (ms)");
+        SharedTotalsReportEngine shared = new SharedTotalsReportEngine();
         time("sequential", new SequentialReportEngine(), month, dataDir, expected);
         time("pool-8", new PoolReportEngine(8), month, dataDir, expected);
-        time("shared-totals-8", new SharedTotalsReportEngine(), month, dataDir, expected);
+        time("shared-totals-8", shared, month, dataDir, expected);
+        System.out.println("peak open files (SharedTotalsReportEngine): " + shared.peakOpenFiles());
     }
 
     private static void time(String label, ReportEngine engine, YearMonth month,

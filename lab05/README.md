@@ -69,8 +69,8 @@ Root package: `edu.itc.ip` (instead of `edu.itc.salesreport`).
 mvn -q verify
 java -cp target/classes edu.itc.ip.engine.LostUpdateExperiment sync 20 8 50
 java -cp target/classes edu.itc.ip.engine.LostUpdateExperiment atomic 20 8 50
-java -cp target/classes edu.itc.ip.engine.EngineTiming 2000 8
-java -cp target/classes edu.itc.ip.engine.DeadlockDemo fixed
+java -cp target/classes edu.itc.ip.engine.EngineTiming 2026-09 data/rows-2000
+java -cp target/classes edu.itc.ip.engine.DeadlockDemo
 ```
 
 ## Change log

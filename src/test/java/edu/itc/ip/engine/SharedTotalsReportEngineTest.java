@@ -27,4 +27,12 @@ class SharedTotalsReportEngineTest {
                     "more than four files were read concurrently on run " + run);
         }
     }
+
+    @Test
+    void poolEngineFromLab04StillMatches(@TempDir Path dataDir) {
+        new SalesDataGenerator().generate(MONTH, 50, 42L, dataDir);
+        MonthlyReport expected = new SequentialReportEngine().generate(MONTH, dataDir);
+        MonthlyReport actual = new PoolReportEngine(8).generate(MONTH, dataDir);
+        assertEquals(expected, actual);
+    }
 }

@@ -1,12 +1,19 @@
 # Task 5: Guarded-by Documentation
 
-| State / operation | Guard | Access rule |
-|---|---|---|
-| `BranchLedger.revenue` | `this` (the ledger object's monitor) | Read through synchronized `revenue()`; updates only while holding this monitor. |
-| `BranchLedger.branchCode` | final field; no mutable-state lock required | Set once in the constructor and safely published as a final field. |
-| `BranchLedger.adjustRevenue` | `this` | Package-private method checks `Thread.holdsLock(this)` before modifying the balance. |
-| Two-ledger transfer | Both ledger monitors | Acquire both monitors in ascending alphabetical `branchCode` order, then debit and credit while both are held. |
-| `RevenueCorrections.transfer` | Source and destination ledger monitors | The method owns the global lock-order rule; callers must not acquire these locks in another order. |
+| Class / State | Field | Guard | Why |
+|---|---|---|---|
+| `SynchronizedRunningTotals` | `rows`, `revenue`, `byCategory` | lock of `this` | All three fields update together in `add()` and are read together via `synchronized` getters. |
+| `AtomicRunningTotals` | `rows` | `LongAdder` (atomic) | Contention-friendly counter incremented on every transaction. |
+| `AtomicRunningTotals` | `revenue` | `AtomicReference<BigDecimal>` (CAS) | Lock-free atomic accumulation via `accumulateAndGet`. |
+| `AtomicRunningTotals` | `byCategory` | `ConcurrentHashMap` + `merge` | Single-operation atomic per-key updates without explicit locking. |
+| `SharedBranchTotals` | `totals` (`BranchAccumulator`) | lock of `this` | `BranchAccumulator` is not thread-safe; both `add()` and `snapshot()` hold `this`. |
+| `SharedTotalsReportEngine` | `branches` | `ConcurrentHashMap` | Atomic `computeIfAbsent` ensures one `SharedBranchTotals` instance per branch. |
+| `SharedTotalsReportEngine` | `invalidRowsByFile` | `ConcurrentHashMap` | Each file task writes its own key concurrently without blocking other files. |
+| `SharedTotalsReportEngine` | `openFiles`, `peakOpenFiles` | `AtomicInteger` | Lock-free tracking of concurrent file reads and peak watermark under `Semaphore(4)`. |
+| `BoundedBuffer` | `items` (`ArrayDeque`) | lock of `this` | Producer `put()` and consumer `take()` mutate the shared deque under `synchronized` + `wait`/`notifyAll`. |
+| `ConditionBuffer` | `items` (`ArrayDeque`) | `ReentrantLock` (`lock`) | Guarded by `lock` with separate `notFull` and `notEmpty` `Condition` queues. |
+| `BranchLedger` | `revenue` | lock of `this` | Read via `synchronized revenue()`, updated via `adjustRevenue()` while holding `this` (checked by `Thread.holdsLock(this)`). |
+| `RevenueCorrections.transfer` | two `BranchLedger`s | both ledger monitors in ascending `branchCode` order | Global alphabetical lock order prevents circular wait between concurrent opposing transfers. |
 
 ## Lock-order rule
 

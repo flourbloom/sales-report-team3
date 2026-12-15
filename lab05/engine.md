@@ -30,28 +30,40 @@ mvn -q -Dtest=SharedTotalsReportEngineTest test
 
 ## Timing
 
-Run the timing comparison on the lab machine after the test passes:
+CPU: AMD Ryzen 9 8945HS w/ Radeon 780M Graphics (8 cores / 16 logical processors), JDK 25.
+
+Run the timing comparison on the lab machine after the test passes (`2000` rows per file, `180,000` rows across 90 files):
 
 ```bash
-mvn -q -DskipTests package
-java -cp target/classes edu.itc.ip.engine.EngineTiming 2026-09 data
+java -cp target/classes edu.itc.ip.engine.EngineTiming 2026-09 data/rows-2000
 ```
-
-`EngineTiming` performs one warm-up and five measured runs for the sequential,
-Lab-04 pool, and shared-totals engines. It checks every report against the
-sequential oracle and prints the median and all measured times. Record the
-actual output below; do not estimate or invent timing values.
 
 | Engine | Median (ms) | Five measured runs (ms) |
 |---|---:|---|
-| Sequential | _run on your machine_ | _paste output_ |
-| Pool (8 workers) | _run on your machine_ | _paste output_ |
-| Shared totals (8 workers) | _run on your machine_ | _paste output_ |
+| Sequential | 127 | [124, 124, 127, 133, 149] |
+| Pool (8 workers) | 31 | [27, 29, 31, 35, 37] |
+| Shared totals (8 workers) | 80 | [75, 78, 80, 81, 85] |
+
+Peak open files (`SharedTotalsReportEngine`): **4** (limit enforced by `Semaphore(4)`).
+
+### PoolReportEngine vs. SharedTotalsReportEngine
+
+`PoolReportEngine` (no sharing) is faster (median 31 ms vs. 80 ms) because each file task accumulates into its own private `BranchAccumulator` with zero lock contention and no `Semaphore(4)` throttling on concurrent file reads, merging only 90 small summaries once on the main thread. `SharedTotalsReportEngine` forces every row update for the same branch to acquire `SharedBranchTotals`'s monitor and limits concurrent file reads to 4 permits. You would still choose a shared, locked total when memory is constrained (avoiding many per-task accumulators on huge datasets), when live/incremental totals must be observed while workers are still running, or when updates must be reflected immediately across threads under a bounded resource limit.
 
 ## Synchronization experiment
 
-As a deliberate negative test, temporarily remove `synchronized` from
-`SharedBranchTotals.add` (and keep the same shared instance per branch). Run
-`mvn -q -Dtest=SharedTotalsReportEngineTest test`. The stress test should
-expose lost updates by producing a report different from the sequential
-oracle. Restore synchronization before committing.
+Removing `synchronized` from `SharedBranchTotals.add` and running `mvn -Dtest=SharedTotalsReportEngineTest test` immediately fails with a race inside `BranchAccumulator`'s unguarded `HashMap`:
+
+```text
+[ERROR] Tests run: 1, Failures: 0, Errors: 1, Skipped: 0, Time elapsed: 0.362 s <<< FAILURE! -- in edu.itc.ip.engine.SharedTotalsReportEngineTest
+[ERROR] edu.itc.ip.engine.SharedTotalsReportEngineTest.sharedEngineMatchesSequentialAcrossFiftyRunsAndLimitsOpenFiles(Path) -- Time elapsed: 0.340 s <<< ERROR!
+java.lang.IllegalStateException: A CSV task failed
+	at edu.itc.ip.engine.SharedTotalsReportEngine.generate(SharedTotalsReportEngine.java:129)
+	at edu.itc.ip.engine.SharedTotalsReportEngineTest.sharedEngineMatchesSequentialAcrossFiftyRunsAndLimitsOpenFiles(SharedTotalsReportEngineTest.java:24)
+Caused by: java.util.ConcurrentModificationException
+	at java.base/java.util.HashMap.merge(HashMap.java:1394)
+	at edu.itc.ip.engine.BranchAccumulator.add(BranchAccumulator.java:37)
+	at edu.itc.ip.engine.SharedBranchTotals.add(SharedBranchTotals.java:11)
+```
+
+Restoring `synchronized` on `SharedBranchTotals.add` makes all 50 runs pass cleanly.

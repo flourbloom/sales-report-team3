@@ -12,7 +12,9 @@
 
 ## Why `t.revenue()` is computed before the `synchronized` block
 
-`t.revenue()` only reads immutable fields of `SaleTransaction` and does not touch any shared state, so computing it outside the `synchronized` block keeps the critical section as short as possible and reduces lock contention.# Lab 05: Atomic running totals
+`t.revenue()` only reads immutable fields of `SaleTransaction` and does not touch any shared state, so computing it outside the `synchronized` block keeps the critical section as short as possible and reduces lock contention.
+
+# Lab 05: Atomic running totals
 
 ## Why `getOrDefault` + `put` still loses updates
 
