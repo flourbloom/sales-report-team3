@@ -1,19 +1,23 @@
 # Lab-06 Checklist
 
 ### Task 0 (Setup)
+
 - [X] **T0** · Seavhong CHEA · `.gitignore`, `src/main/java/edu/itc/salesreport/{model,ingest,engine}/*`, `src/test/java/edu/itc/salesreport/engine/EnginesMatchSequentialTest.java` _(no blocker)_
 
 ### Task 1–4
+
 - [ ] **T1** · Kiv Sovannlyda · `ObserveRun.java`, `lab06/thread-dump.txt`, `lab06/observations.md` _(needs T0)_
 - [ ] **T2** · Pav Ratana · `IoBenchmark.java`, `lab06/io-results.md` _(needs T0)_
-- [ ] **T3** · Seavhong CHEA · `CpuBenchmark.java`, `lab06/cpu-results.md` _(needs T0)_
+- [X] **T3** · Seavhong CHEA · `CpuBenchmark.java`, `lab06/cpu-results.md` _(needs T0)_
 - [ ] **T4** · Kiv Sovannlyda · `SummaryLine.java`, `WorkerMain.java`, `ProcessReportEngine.java`, `ProcessReportEngineTest.java`, `lab06/process-run.md` _(needs T0)_
 
 ### Task 5
+
 - [ ] **T5.1** · Pav Ratana · `ModelComparison.java`, `lab06/comparison.md` _(needs T4)_
 - [ ] **T5.2** · PiVathanak · `lab06/adr-006-multitasking-model.md`, `lab06/README.md` _(needs T1, T2, T3, T4, T5.1)_
 
 ### Challenge
+
 - [ ] **CH** · PiVathanak · `FlowIngestion.java`, `FlowIngestionTest.java`, `lab06/backpressure.md` _(needs T0)_
 
 ```mermaid
