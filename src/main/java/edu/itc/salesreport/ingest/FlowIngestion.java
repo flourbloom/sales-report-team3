@@ -23,7 +23,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * back-pressure. Usage: FlowIngestion flow|unbounded [dataDir]
  */
 public final class FlowIngestion {
-    static final int BATCH = 16;
+    static final int BATCH = 256;
 
     /** The parser also saves each batch somewhere slow: 1 ms per batch. */
     static void slowSave() {
@@ -53,7 +53,7 @@ public final class FlowIngestion {
             subscription = s;
             // TODO 1: set left = batch and ask for the first batch of rows
             left = batch;
-            s.request(BATCH);
+            s.request(batch);
         }
 
         @Override
@@ -65,7 +65,7 @@ public final class FlowIngestion {
                 slowSave();
                 // TODO 2: reset left and ask for the next batch
                 left = batch;
-                subscription.request(BATCH);
+                subscription.request(batch);
             }
         }
 
@@ -174,7 +174,7 @@ public final class FlowIngestion {
         Path data = Path.of(args.length > 1 ? args[1] : "data");
         List<Path> files = allFiles(YearMonth.of(2026, 9), data);
         long t0 = System.nanoTime();
-        Result r = mode.equals("flow") ? withFlow(files, 1024, BATCH)
+        Result r = mode.equals("flow") ? withFlow(files, 256, BATCH)
                 : unbounded(files);
         long ms = (System.nanoTime() - t0) / 1_000_000;
         System.out.printf("%-9s rows=%,d revenue=%s max buffered=%,d "

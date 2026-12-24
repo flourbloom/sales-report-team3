@@ -18,7 +18,7 @@
 
 ### Challenge
 
-- [ ] **CH** · PiVathanak · `FlowIngestion.java`, `FlowIngestionTest.java`, `lab06/backpressure.md` _(needs T0)_
+- [X] **CH** · PiVathanak · `FlowIngestion.java`, `FlowIngestionTest.java`, `lab06/backpressure.md` _(needs T0)_
 
 ```mermaid
 flowchart LR
