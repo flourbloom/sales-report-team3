@@ -6,10 +6,10 @@
 
 ### Task 1–4
 
-- [ ] **T1** · Kiv Sovannlyda · `ObserveRun.java`, `lab06/thread-dump.txt`, `lab06/observations.md` _(needs T0)_
+- [X] **T1** · Kiv Sovannlyda · `ObserveRun.java`, `lab06/thread-dump.txt`, `lab06/observations.md` _(needs T0)_
 - [ ] **T2** · Pav Ratana · `IoBenchmark.java`, `lab06/io-results.md` _(needs T0)_
 - [X] **T3** · Seavhong CHEA · `CpuBenchmark.java`, `lab06/cpu-results.md` _(needs T0)_
-- [ ] **T4** · Kiv Sovannlyda · `SummaryLine.java`, `WorkerMain.java`, `ProcessReportEngine.java`, `ProcessReportEngineTest.java`, `lab06/process-run.md` _(needs T0)_
+- [X] **T4** · Kiv Sovannlyda · `SummaryLine.java`, `WorkerMain.java`, `ProcessReportEngine.java`, `ProcessReportEngineTest.java`, `lab06/process-run.md` _(needs T0)_
 
 ### Task 5
 
