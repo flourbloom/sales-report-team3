@@ -1,7 +1,7 @@
 # Lab-06 Checklist
 
 ### Task 0 (Setup)
-- [ ] **T0** · Seavhong CHEA · `.gitignore`, `src/main/java/edu/itc/salesreport/{model,ingest,engine}/*`, `src/test/java/edu/itc/salesreport/engine/EnginesMatchSequentialTest.java` _(no blocker)_
+- [X] **T0** · Seavhong CHEA · `.gitignore`, `src/main/java/edu/itc/salesreport/{model,ingest,engine}/*`, `src/test/java/edu/itc/salesreport/engine/EnginesMatchSequentialTest.java` _(no blocker)_
 
 ### Task 1–4
 - [ ] **T1** · Kiv Sovannlyda · `ObserveRun.java`, `lab06/thread-dump.txt`, `lab06/observations.md` _(needs T0)_
