@@ -1,0 +1,53 @@
+# ADR-006: Multitasking model for the monthly report system
+
+- Status: proposed
+- Date: 2026-12-26
+- Deciders: Team 3 (Pi Sereyvathanak, Pav Ratana, Kiv Sovannlyda, Seavhong CHEA)
+- Reviewed by: Pending peer review (to be filled by reviewing pair in separate review commit)
+
+## Context
+
+Every month our sales report system ingests and aggregates **90 branch-day CSV files** (3 branches `PNH`, `REP`, `BTB` × 30 days for `2026-09`), representing `449,905` valid rows in `data/` (`4,072,992.59` chain revenue) and **~`1.8 million` rows** in `data-big/` (`16,319,000.54` chain revenue). Around the core aggregation, the system downloads those day files over slow branch links, renders a monthly PDF report through a third-party **native C/C++ library that crashed twice last month**, serves the interactive JavaFX report viewer built in Lab-03, and runs ad-hoc analyst Python scripts over exported summaries.
+
+Our benchmarks in `lab06/` were measured on Windows 11 development machines running JDK 25 — primarily an **Intel Core i5-13420H** (8 physical cores, 12 logical CPUs, 16 GB RAM, Oracle JDK 25.0.4) for `io-results.md`, `comparison.md`, and `backpressure.md`, alongside an **AMD Ryzen 9 8945HS** (8 physical cores, 16 logical CPUs, 32 GB RAM, OpenJDK 25) for `cpu-results.md` (and Lab-03 UI frame-gap tests) and an **Intel Core Ultra 9 275HX** (24 cores / 24 logical CPUs, 64 GB RAM) for `observations.md` and `process-run.md`.
+
+Three rules govern every choice:
+1. **Exact financial totals:** Every model must match `SequentialReportEngine` (`ReportCheck.requireSameTotals`), with zero dropped rows even under tight heap limits.
+2. **Crash & hang containment:** A native segfault in the PDF library or a crashing/hanging analyst Python script must never bring down the report server JVM or discard already-computed branch totals.
+3. **Responsive UI:** Loading or filtering a month must never freeze the JavaFX viewer UI.
+
+## Decision
+
+| Part of the work                 | Model                                                                                                       | Evidence (file: number)                                                                                                                                                                                                                   |
+| -------------------------------- | ----------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Download day files from branches | **Virtual threads** (`newVirtualThreadPerTaskExecutor`) + **`Flow` bounded back-pressure** (`buffer = 256`) | `lab06/io-results.md`: `virtual` `120 ms` / `7,500 pages/s` (`p95 = 118 ms`, Run 1) and `114 ms` / `7,895 pages/s` (`p95 = 108 ms`, Run 2) vs `pool-16` `1,233 ms` (`730 pages/s`) and `pool-4` `4,877 ms`; `lab06/backpressure.md`: `max buffered = 288` rows (`45 MB` peak heap at `-Xmx48m`) vs `unbounded` `330,704` rows (`OutOfMemoryError`) |
+| Parse and add up the rows        | **Fixed platform thread pool sized to logical CPUs** (`PoolReportEngine(cores)`, 1 task/file, merge futures) | `lab06/comparison.md`: `pool-12` `525 ms` (`2.56x`, `79.3%` CPU, Run 1) and `479 ms` (`2.97x`, `83.4%` CPU, Run 2) beat `sequential` (`1,343` / `1,421 ms`), `virtual` (`595` / `553 ms`), and `process` (`1,595` / `1,347 ms`); `lab06/cpu-results.md`: plateaus at `pool-16` (`340 ms` / `4.08x`, `310 ms` / `4.04x`) while `pool-128` regresses (`351` / `318 ms`) |
+| Render the PDF (native library)  | **Separate child OS process with timeout** (`ProcessBuilder` + `waitFor(timeout)` + `destroyForcibly()`)    | `lab06/process-run.md`: `WORKER_FAIL=PNH` crash (`exit code 1`) left `REP` (`1357597.86`) and `BTB` (`1359435.98`) intact with `exit 0` in `392 ms`, and `WORKER_HANG=REP` timed out cleanly at `10 s` (`10,425 ms`); `lab06/comparison.md`: ~`0.87–1.07 s` extra process cost (`1,347–1,595 ms` vs `479–525 ms`) is acceptable once per report |
+| Report viewer UI (Lab-03)        | **JavaFX UI thread + background worker task** (`javafx.concurrent.Task` / `FxBackgroundJobs` off UI thread) | `lab06/comparison.md`: single-thread `sequential` blocks for `1,343–1,421 ms` on `data-big` (and even `pool-12` takes `479–525 ms`), far above a `16.7 ms` 60 Hz UI frame budget (consistent with `lab03/measurements.md`: `fx-task` max frame gap `21 ms` vs `caller-thread` `515 ms`) |
+| Run an analyst's Python script   | **Separate child OS process with timeout** (`ProcessBuilder` + virtual-thread pipe drain + timeout kill)    | `lab06/process-run.md`: external process isolation contained both an immediate crash (`exit code 1` in `392 ms`) and an infinite hang (`timeout after 10 s`, `10,425 ms`, `0` orphan processes in `jcmd -l`), while CPython requires its own OS process (`lab06/comparison.md`: `1,347–1,595 ms` process cost is negligible for ad-hoc scripts) |
+
+### Part-by-Part Rationale
+
+1. **Download day files from branches — Virtual threads + `Flow` back-pressure:** Branch downloads are waiting-dominated network I/O. Virtual threads unmount during blocking reads so all 900 pages overlap without allocating hundreds of native thread stacks (`114–120 ms` vs `1,233 ms` on `pool-16` in `lab06/io-results.md`), while `Flow` request-based batching (`BATCH = 256`) prevents fast downloads from overwhelming a slower disk/database sink (`288` buffered rows vs `OutOfMemoryError` in `lab06/backpressure.md`).
+2. **Parse and add up the rows — Fixed platform pool (`cores` threads):** Once files are local/cached, CSV parsing and `BigDecimal` summation do not block on I/O; they saturate CPU cores, memory bandwidth, and GC (`lab06/cpu-results.md`: `pool-1` alone uses `9.8–10.2%` of 16 CPUs due to concurrent G1 GC). Sizing `PoolReportEngine` to `availableProcessors()` (`pool-12` / `pool-16`) consistently gives the best wall time (`479–525 ms` in `lab06/comparison.md`, `310–340 ms` in `lab06/cpu-results.md`) with zero shared-state lock contention because each task owns its `BranchTotals`.
+3. **Render the PDF (native library) — Child OS process:** Because the native PDF library crashed twice last month, calling it via JNI/FFI inside any Java thread (platform or virtual) risks a `SIGSEGV`/`STATUS_ACCESS_VIOLATION` that kills the entire JVM instantly (`lab06/comparison.md`). Running PDF rendering in a short-lived child process isolates native memory faults (`exit code != 0`) so the parent JVM can log the failure, retry, or still deliver the numeric report.
+4. **Report viewer UI (Lab-03) — UI event thread + background worker:** JavaFX scene-graph updates must stay on the JavaFX Application Thread, whereas `1,343–1,421 ms` sequential loads (or `479–525 ms` pooled loads in `lab06/comparison.md`) freeze window dragging, search typing, and cancellation unless dispatched onto background `Task` workers that publish final immutable `MonthlyReport` results back to `ReportViewModel`.
+5. **Run an analyst's Python script — Child OS process with timeout:** Python executes on an external native interpreter and analyst scripts are untrusted against bugs, `sys.exit()`, or infinite loops. Launching `python` via `ProcessBuilder`, draining stdout/stderr asynchronously on virtual threads (preventing pipe-buffer deadlock), and enforcing `waitFor(timeout)` + `destroyForcibly()` (`lab06/process-run.md`: `10 s` timeout drill) protects the host JVM cleanly.
+
+## Consequences
+
+- **Good:**
+  - **Best model per bottleneck:** Waiting I/O reaches `7,500–7,895 pages/s` with virtual threads (`lab06/io-results.md`), CPU parsing achieves `2.56–2.97x` (`pool-12` in `lab06/comparison.md`) to `4.04–4.08x` (`pool-16` in `lab06/cpu-results.md`) speed-up inside a warm JVM, and the JavaFX UI stays responsive while loading.
+  - **Fault isolation where crashes happen:** Native PDF crashes and buggy/hanging Python scripts fail only their own OS process (`lab06/process-run.md`: `exit code 1` or `timeout after 10 s`), never corrupting or terminating the main report JVM.
+  - **Bounded memory & exact financial totals:** `Flow` back-pressure caps buffered rows at `288` (`45 MB` peak heap under `-Xmx48m`, `lab06/backpressure.md`) without dropping a single transaction row.
+- **Bad (the price we accept):**
+  - **Cold-process & IPC overhead on PDF and Python steps:** Spawning external processes adds process creation, cold start, and pipe serialization cost (`lab06/comparison.md`: `process` took `1,347–1,595 ms` vs `479–525 ms` for `pool-12`) and requires explicit exit-code handling, async stdout/stderr draining, and timeout cleanup (`destroyForcibly()`).
+  - **Parent JVM CPU metrics under-report child processes:** In-JVM meters (`OperatingSystemMXBean.getProcessCpuTime()`) show `0.1%` CPU while child processes work (`lab06/comparison.md`), so operators must monitor child PIDs or OS/container metrics separately.
+  - **More moving parts:** Maintaining distinct executors (`virtual` for downloads, fixed `pool-N` for parsing, `ProcessBuilder` for PDF/Python, JavaFX `Task` for UI) requires clearer module boundaries than a single shared thread pool.
+
+## Alternatives we rejected
+
+1. **Run the native PDF renderer (or embedded Python via JNI) inside the main JVM on platform or virtual threads** because threads share one OS address space: a native crash or `exit()` inside one task terminates the entire JVM immediately (`lab06/comparison.md`), which would turn the PDF library's two crashes last month into full server/UI outages.
+2. **Use one child JVM process per branch (`ProcessReportEngine`) for routine CSV parsing and summation** because each child runs single-threaded in a cold, un-warmed JVM, making `process` **2.8–3.0× slower** than `pool-12` (`1,595 ms` vs `525 ms` in Run 1 and `1,347 ms` vs `479 ms` in Run 2 in `lab06/comparison.md`), whereas our pure-Java CSV parser is memory-safe and does not need OS-level crash isolation.
+3. **Use a small fixed platform thread pool (`pool-4` or `pool-16`) to download branch files** because blocking network waits starve the pool, increasing 900-page download wall time to `4,877–4,911 ms` (`pool-4`) or `1,233 ms` (`pool-16`, `p95 = 1,172–1,173 ms`) compared with `114–120 ms` (`p95 = 108–118 ms`) on virtual threads (`lab06/io-results.md`).
+4. **Drop incoming CSV rows when the ingestion buffer is full** because every dropped row silently removes real revenue, discounts, and receipts, violating the `ReportCheck.requireSameTotals` invariant (`4,072,992.59` in `lab06/backpressure.md`).
